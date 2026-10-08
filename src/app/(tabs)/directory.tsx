@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TextField } from '@/components/ui/text-field';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { telUrl } from '@/lib/format';
 import { supabase, type Profile } from '@/lib/supabase';
 
 function normalize(value: string) {
@@ -25,7 +26,7 @@ function matches(profile: Profile, query: string) {
 
 async function call(phone: string) {
   try {
-    await Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`);
+    await Linking.openURL(telUrl(phone));
   } catch {
     Alert.alert('Arama başlatılamadı', phone);
   }
@@ -69,7 +70,7 @@ export default function DirectoryScreen() {
         <View style={styles.header}>
           <ThemedText type="subtitle">Sülale Rehberi</ThemedText>
           <TextField
-            label="Ara"
+            label={profiles ? `Ara (${profiles.length} kişi)` : 'Ara'}
             value={query}
             onChangeText={setQuery}
             placeholder="İsim, yakınlık veya numara"
@@ -99,12 +100,12 @@ export default function DirectoryScreen() {
             </ThemedText>
           }
           renderItem={({ item }) => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${item.first_name} ${item.last_name} kişisini ara`}
-              onPress={() => call(item.phone)}
-              style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.row}>
+            <ThemedView type="backgroundElement" style={styles.row}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${item.first_name} ${item.last_name} profilini aç`}
+                onPress={() => router.push({ pathname: '/member/[id]', params: { id: item.id } })}
+                style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}>
                 <Avatar profile={item} />
                 <View style={styles.rowText}>
                   <ThemedText numberOfLines={1}>
@@ -114,11 +115,18 @@ export default function DirectoryScreen() {
                     {item.relation}
                   </ThemedText>
                 </View>
-                <ThemedText type="small" style={styles.phone}>
-                  {item.phone}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${item.first_name} ${item.last_name} kişisini ara`}
+                hitSlop={Spacing.two}
+                onPress={() => call(item.phone)}
+                style={({ pressed }) => [styles.callButton, pressed && styles.pressed]}>
+                <ThemedText type="smallBold" style={styles.callText}>
+                  Ara
                 </ThemedText>
-              </ThemedView>
-            </Pressable>
+              </Pressable>
+            </ThemedView>
           )}
         />
       </SafeAreaView>
@@ -150,15 +158,27 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.three,
+    gap: Spacing.two,
     padding: Spacing.three,
     borderRadius: Spacing.three,
+  },
+  rowMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
   },
   rowText: {
     flex: 1,
   },
-  phone: {
-    color: '#208AEF',
+  callButton: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderRadius: Spacing.five,
+    backgroundColor: '#208AEF',
+  },
+  callText: {
+    color: '#ffffff',
   },
   pressed: {
     opacity: 0.7,

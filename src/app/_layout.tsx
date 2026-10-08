@@ -66,6 +66,14 @@ function RootNavigator() {
           name="new-event"
           options={{ presentation: 'modal', title: 'Yeni Etkinlik' }}
         />
+        <Stack.Screen
+          name="event/[id]"
+          options={{ title: 'Etkinlik', headerBackTitle: 'Geri' }}
+        />
+        <Stack.Screen
+          name="member/[id]"
+          options={{ title: 'Aile Üyesi', headerBackTitle: 'Geri' }}
+        />
       </Stack.Protected>
     </Stack>
   );

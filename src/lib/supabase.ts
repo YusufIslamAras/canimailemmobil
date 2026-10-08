@@ -19,11 +19,21 @@ export type Profile = {
   phone: string;
   relation: string;
   avatar_url: string | null;
+  /** `YYYY-AA-GG` biçiminde; girilmemişse `null`. */
+  birth_date: string | null;
   created_at: string;
   updated_at: string;
 };
 
-export type RsvpStatus = 'going' | 'not_going';
+export type Announcement = {
+  id: string;
+  created_by: string;
+  body: string;
+  created_at: string;
+  author: Pick<Profile, 'id' | 'first_name' | 'last_name'> | null;
+};
+
+export type RsvpStatus = 'going' | 'maybe' | 'not_going';
 
 export type FamilyEvent = {
   id: string;
@@ -37,10 +47,47 @@ export type FamilyEvent = {
 
 type ProfileName = Pick<Profile, 'first_name' | 'last_name'>;
 
+export type Rsvp = {
+  user_id: string;
+  status: RsvpStatus;
+  /** Yanıt verenin yanında getirdiği kişi sayısı. */
+  guests: number;
+  profiles: ProfileName | null;
+};
+
 /** Etkinlik listesinde kullanılan, yanıtları ve oluşturanı içeren biçim. */
 export type FamilyEventWithRsvps = FamilyEvent & {
   creator: ProfileName | null;
-  rsvps: { user_id: string; status: RsvpStatus; profiles: ProfileName | null }[];
+  rsvps: Rsvp[];
+  event_comments: { count: number }[];
+  event_items: { count: number }[];
+};
+
+export type EventItem = {
+  id: string;
+  event_id: string;
+  name: string;
+  created_by: string;
+  claimed_by: string | null;
+  claimer: ProfileName | null;
+  created_at: string;
+};
+
+export type EventComment = {
+  id: string;
+  event_id: string;
+  created_by: string;
+  body: string;
+  created_at: string;
+  author: Pick<Profile, 'id' | 'first_name' | 'last_name'> | null;
+};
+
+/** Etkinlik sayfasında kullanılan, liste ve yorumları da içeren biçim. */
+export type FamilyEventDetail = FamilyEvent & {
+  creator: ProfileName | null;
+  rsvps: Rsvp[];
+  event_items: EventItem[];
+  event_comments: EventComment[];
 };
 
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {

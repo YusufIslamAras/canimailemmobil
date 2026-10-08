@@ -15,8 +15,13 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Icon sf="calendar" md="event" />
       </NativeTabs.Trigger>
 
+      <NativeTabs.Trigger name="announcements">
+        <NativeTabs.Trigger.Label>Duyurular</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="megaphone" md="campaign" />
+      </NativeTabs.Trigger>
+
       <NativeTabs.Trigger name="directory">
-        <NativeTabs.Trigger.Label>Sülale Rehberi</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Rehber</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="person.2" md="group" />
       </NativeTabs.Trigger>
 

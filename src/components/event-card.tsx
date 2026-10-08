@@ -1,125 +1,63 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { RsvpButtons } from '@/components/rsvp-buttons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { formatEventDate, headcount, RSVP_COLORS } from '@/lib/events';
 import type { FamilyEventWithRsvps, RsvpStatus } from '@/lib/supabase';
-
-const GOING = '#2E7D32';
-const NOT_GOING = '#D32F2F';
 
 type EventCardProps = {
   event: FamilyEventWithRsvps;
   currentUserId: string;
-  /** Aynı yanıta tekrar basılırsa `null` gelir (yanıt geri alınır). */
+  /** Geçmiş etkinliklerde yanıt butonları gösterilmez. */
+  past?: boolean;
   onRespond: (status: RsvpStatus | null) => void;
-  onDelete: () => void;
+  onOpen: () => void;
 };
 
-function names(rsvps: FamilyEventWithRsvps['rsvps'], status: RsvpStatus) {
-  return rsvps
-    .filter((rsvp) => rsvp.status === status && rsvp.profiles)
-    .map((rsvp) => `${rsvp.profiles!.first_name} ${rsvp.profiles!.last_name}`)
-    .sort((a, b) => a.localeCompare(b, 'tr'));
-}
-
-export function EventCard({ event, currentUserId, onRespond, onDelete }: EventCardProps) {
-  const going = names(event.rsvps, 'going');
-  const notGoing = names(event.rsvps, 'not_going');
+export function EventCard({ event, currentUserId, past, onRespond, onOpen }: EventCardProps) {
   const myStatus = event.rsvps.find((rsvp) => rsvp.user_id === currentUserId)?.status ?? null;
+  const count = (status: RsvpStatus) =>
+    event.rsvps.filter((rsvp) => rsvp.status === status).length;
 
-  const when = new Date(event.starts_at).toLocaleString('tr-TR', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const comments = event.event_comments[0]?.count ?? 0;
+  const items = event.event_items[0]?.count ?? 0;
 
   return (
     <ThemedView type="backgroundElement" style={styles.card}>
-      <View style={styles.titleRow}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${event.title} etkinliğini aç`}
+        onPress={onOpen}
+        style={({ pressed }) => [styles.body, pressed && styles.pressed]}>
         <ThemedText style={styles.title}>{event.title}</ThemedText>
-        {event.created_by === currentUserId && (
-          <Pressable accessibilityRole="button" hitSlop={Spacing.two} onPress={onDelete}>
-            <ThemedText type="small" style={{ color: NOT_GOING }}>
-              Sil
-            </ThemedText>
-          </Pressable>
+        <ThemedText type="smallBold">{formatEventDate(event.starts_at)}</ThemedText>
+        {event.location && <ThemedText type="small">📍 {event.location}</ThemedText>}
+        {event.description && (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+            {event.description}
+          </ThemedText>
         )}
-      </View>
 
-      <ThemedText type="smallBold">{when}</ThemedText>
-      {event.location && <ThemedText type="small">📍 {event.location}</ThemedText>}
-      {event.description && (
-        <ThemedText type="small" themeColor="textSecondary">
-          {event.description}
-        </ThemedText>
-      )}
-      {event.creator && (
-        <ThemedText type="small" themeColor="textSecondary">
-          Düzenleyen: {event.creator.first_name} {event.creator.last_name}
-        </ThemedText>
-      )}
-
-      <View style={styles.attendance}>
-        <ThemedText type="small">
-          <ThemedText type="smallBold" style={{ color: GOING }}>
-            Geliyor ({going.length})
+        <ThemedText type="small" style={styles.summary}>
+          <ThemedText type="smallBold" style={{ color: RSVP_COLORS.going }}>
+            {headcount(event.rsvps)} kişi geliyor
           </ThemedText>
-          {going.length > 0 && `: ${going.join(', ')}`}
+          {count('maybe') > 0 && ` · ${count('maybe')} belki`}
+          {count('not_going') > 0 && ` · ${count('not_going')} gelemiyor`}
         </ThemedText>
-        <ThemedText type="small">
-          <ThemedText type="smallBold" style={{ color: NOT_GOING }}>
-            Gelemiyor ({notGoing.length})
-          </ThemedText>
-          {notGoing.length > 0 && `: ${notGoing.join(', ')}`}
+        <ThemedText type="small" themeColor="textSecondary">
+          💬 {comments} yorum · 🧺 {items} madde · Detaylar ›
         </ThemedText>
-      </View>
+      </Pressable>
 
-      <View style={styles.actions}>
-        <RsvpButton
-          title="Geliyorum"
-          color={GOING}
-          selected={myStatus === 'going'}
-          onPress={() => onRespond(myStatus === 'going' ? null : 'going')}
-        />
-        <RsvpButton
-          title="Gelemiyorum"
-          color={NOT_GOING}
-          selected={myStatus === 'not_going'}
-          onPress={() => onRespond(myStatus === 'not_going' ? null : 'not_going')}
-        />
-      </View>
+      {!past && (
+        <View style={styles.actions}>
+          <RsvpButtons value={myStatus} onChange={onRespond} />
+        </View>
+      )}
     </ThemedView>
-  );
-}
-
-type RsvpButtonProps = {
-  title: string;
-  color: string;
-  selected: boolean;
-  onPress: () => void;
-};
-
-function RsvpButton({ title, color, selected, onPress }: RsvpButtonProps) {
-  const theme = useTheme();
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.rsvpButton,
-        { borderColor: color, backgroundColor: selected ? color : theme.background },
-        pressed && styles.pressed,
-      ]}>
-      <ThemedText type="smallBold" style={{ color: selected ? '#ffffff' : color }}>
-        {selected ? `✓ ${title}` : title}
-      </ThemedText>
-    </Pressable>
   );
 }
 
@@ -127,35 +65,20 @@ const styles = StyleSheet.create({
   card: {
     padding: Spacing.three,
     borderRadius: Spacing.three,
+  },
+  body: {
     gap: Spacing.one,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.two,
-  },
   title: {
-    flex: 1,
     fontSize: 20,
     lineHeight: 26,
     fontWeight: 600,
   },
-  attendance: {
+  summary: {
     marginTop: Spacing.two,
-    gap: Spacing.half,
   },
   actions: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
-  rsvpButton: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-    borderWidth: 1.5,
-    borderRadius: Spacing.three - Spacing.one,
+    marginTop: Spacing.three,
   },
   pressed: {
     opacity: 0.7,

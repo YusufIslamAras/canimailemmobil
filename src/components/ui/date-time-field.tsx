@@ -10,10 +10,19 @@ type DateTimeFieldProps = {
   label: string;
   value: Date;
   onChange: (value: Date) => void;
+  mode?: 'datetime' | 'date';
   minimumDate?: Date;
+  maximumDate?: Date;
 };
 
-export function DateTimeField({ label, value, onChange, minimumDate }: DateTimeFieldProps) {
+export function DateTimeField({
+  label,
+  value,
+  onChange,
+  mode = 'datetime',
+  minimumDate,
+  maximumDate,
+}: DateTimeFieldProps) {
   // Android'de tarih ve saat ayrı diyaloglarla seçilir; diyalog bileşen eklendiğinde açılır.
   const [dialog, setDialog] = useState<'date' | 'time' | null>(null);
 
@@ -23,10 +32,11 @@ export function DateTimeField({ label, value, onChange, minimumDate }: DateTimeF
         <ThemedText type="smallBold">{label}</ThemedText>
         <DateTimePicker
           value={value}
-          mode="datetime"
+          mode={mode}
           display="compact"
           locale="tr_TR"
           minimumDate={minimumDate}
+          maximumDate={maximumDate}
           onValueChange={(_event, date) => onChange(date)}
         />
       </View>
@@ -63,16 +73,18 @@ export function DateTimeField({ label, value, onChange, minimumDate }: DateTimeF
             </ThemedText>
           </ThemedView>
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${label}: saat seç`}
-          onPress={() => setDialog('time')}>
-          <ThemedView type="backgroundElement" style={styles.box}>
-            <ThemedText>
-              {value.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
-            </ThemedText>
-          </ThemedView>
-        </Pressable>
+        {mode === 'datetime' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${label}: saat seç`}
+            onPress={() => setDialog('time')}>
+            <ThemedView type="backgroundElement" style={styles.box}>
+              <ThemedText>
+                {value.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
+              </ThemedText>
+            </ThemedView>
+          </Pressable>
+        )}
       </View>
 
       {dialog && (
@@ -81,6 +93,7 @@ export function DateTimeField({ label, value, onChange, minimumDate }: DateTimeF
           mode={dialog}
           is24Hour
           minimumDate={dialog === 'date' ? minimumDate : undefined}
+          maximumDate={dialog === 'date' ? maximumDate : undefined}
           positiveButton={{ label: 'Tamam' }}
           negativeButton={{ label: 'Vazgeç' }}
           onValueChange={(_event, date) => select(date)}
