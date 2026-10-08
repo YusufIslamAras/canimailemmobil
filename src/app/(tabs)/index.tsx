@@ -1,61 +1,126 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
+import { EventCard } from '@/components/event-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
+import { Button } from '@/components/ui/button';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useSession } from '@/hooks/use-session';
+import { supabase, type FamilyEventWithRsvps, type RsvpStatus } from '@/lib/supabase';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+// Başlamış etkinlikler bu süre boyunca listede kalır.
+const KEEP_VISIBLE_MS = 6 * 60 * 60 * 1000;
+
+export default function EventsScreen() {
+  const { session } = useSession();
+  const [events, setEvents] = useState<FamilyEventWithRsvps[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const userId = session?.user.id;
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('events')
+      .select(
+        '*, creator:profiles!events_created_by_fkey(first_name, last_name), rsvps(user_id, status, profiles(first_name, last_name))'
+      )
+      .gte('starts_at', new Date(Date.now() - KEEP_VISIBLE_MS).toISOString())
+      .order('starts_at')
+      .returns<FamilyEventWithRsvps[]>();
+
+    setError(error?.message ?? null);
+    if (data) setEvents(data);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
   );
-}
 
-export default function HomeScreen() {
+  useEffect(() => {
+    // Biri etkinlik eklediğinde veya yanıt verdiğinde liste kendiliğinden yenilenir.
+    const channel = supabase
+      .channel('events-feed')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rsvps' }, load)
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [load]);
+
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
+  async function respond(eventId: string, status: RsvpStatus | null) {
+    if (!userId) return;
+
+    const { error } = status
+      ? await supabase
+          .from('rsvps')
+          .upsert({ event_id: eventId, user_id: userId, status }, { onConflict: 'event_id,user_id' })
+      : await supabase.from('rsvps').delete().eq('event_id', eventId).eq('user_id', userId);
+
+    if (error) Alert.alert('Yanıt kaydedilemedi', error.message);
+    await load();
+  }
+
+  function confirmDelete(event: FamilyEventWithRsvps) {
+    Alert.alert('Etkinlik silinsin mi?', `"${event.title}" ve tüm yanıtları silinecek.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: async () => {
+          const { error } = await supabase.from('events').delete().eq('id', event.id);
+          if (error) Alert.alert('Silinemedi', error.message);
+          await load();
+        },
+      },
+    ]);
+  }
+
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+      <SafeAreaView edges={['top']} style={styles.safeArea}>
+        <View style={styles.header}>
+          <ThemedText type="subtitle">Etkinlikler</ThemedText>
+          <Button title="+ Etkinlik Ekle" onPress={() => router.push('/new-event')} />
+        </View>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
+        <FlatList
+          data={events ?? []}
+          keyExtractor={(event) => event.id}
+          refreshing={refreshing}
+          onRefresh={refresh}
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            <ThemedText themeColor="textSecondary" style={styles.empty}>
+              {error
+                ? `Etkinlikler yüklenemedi: ${error}`
+                : events === null
+                  ? 'Yükleniyor…'
+                  : 'Henüz planlanmış bir etkinlik yok. İlkini sen ekle!'}
+            </ThemedText>
+          }
+          renderItem={({ item }) => (
+            <EventCard
+              event={item}
+              currentUserId={userId ?? ''}
+              onRespond={(status) => respond(item.id, status)}
+              onDelete={() => confirmDelete(item)}
+            />
+          )}
+        />
       </SafeAreaView>
     </ThemedView>
   );
@@ -64,35 +129,26 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
   },
   safeArea: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
+    alignSelf: 'center',
+    width: '100%',
     maxWidth: MaxContentWidth,
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
+  header: {
     paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.three,
     gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  },
+  list: {
+    paddingHorizontal: Spacing.four,
+    paddingBottom: BottomTabInset + Spacing.three,
+    gap: Spacing.three,
+  },
+  empty: {
+    textAlign: 'center',
+    paddingVertical: Spacing.five,
   },
 });
